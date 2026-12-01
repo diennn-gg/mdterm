@@ -1,11 +1,11 @@
 import AppKit
 
-/// Opens a workspace folder in LiteCode. LiteCode maps an opened folder to its
-/// workspace tab, activating an existing one rather than adding a duplicate,
-/// so a plain document open is the whole protocol.
+/// Opens a workspace folder in Visual Studio Code. VS Code focuses a window
+/// that already has the folder open rather than opening a duplicate, so a
+/// plain document open is the whole protocol.
 @MainActor
-enum LiteCodeIntegration {
-    static let bundleIdentifier = "dev.luan.litecode"
+enum VSCodeIntegration {
+    static let bundleIdentifier = "com.microsoft.VSCode"
 
     /// The running copy first, so a second installed copy (such as a local
     /// build) never starts a parallel instance; otherwise Launch Services' pick.

@@ -78,15 +78,15 @@ struct SettingsView: View {
 
                 Divider()
 
-                Text("LiteCode")
+                Text("Visual Studio Code")
                     .font(.headline)
 
-                Toggle("Open the focused pane's workspace in LiteCode with ⌘R", isOn: $settings.opensWorkspaceInLiteCode)
-                    .disabled(!isLiteCodeInstalled)
+                Toggle("Open the focused pane's workspace in VS Code with ⌘R", isOn: $settings.opensWorkspaceInVSCode)
+                    .disabled(!isVSCodeInstalled)
 
-                Text(isLiteCodeInstalled
-                    ? "LiteCode switches to the matching workspace, adding it if needed. Panes outside a workspace are ignored."
-                    : "LiteCode is not installed.")
+                Text(isVSCodeInstalled
+                    ? "VS Code focuses the window that already has the folder open, or opens it. Panes outside a workspace are ignored."
+                    : "Visual Studio Code is not installed.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -96,7 +96,7 @@ struct SettingsView: View {
         .padding(8)
     }
 
-    private var isLiteCodeInstalled: Bool { LiteCodeIntegration.applicationURL != nil }
+    private var isVSCodeInstalled: Bool { VSCodeIntegration.applicationURL != nil }
 
     private var appearance: some View {
         VStack(alignment: .leading, spacing: 14) {
