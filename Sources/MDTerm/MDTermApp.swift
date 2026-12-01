@@ -1,0 +1,450 @@
+import AppKit
+import Combine
+import Sparkle
+import SwiftUI
+
+enum ApplicationWindowLifecycle {
+    static func shouldHide(
+        candidate: NSWindow,
+        mainWindow: NSWindow?
+    ) -> Bool {
+        candidate === mainWindow
+    }
+}
+
+@MainActor
+final class MDTermAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
+    private static let mainWindowFrameAutosaveName = "MDTerm.mainWindow"
+
+    private let workspace = WorkspaceStore(
+        snapshotStore: WorkspaceSnapshotStore())
+    private let settings = AppSettings()
+    private let terminalProcesses = TerminalProcessRegistry()
+    private let remoteControl = RemoteControl()
+    private let pullRequests = SessionPullRequestStore()
+    private var window: NSWindow?
+    private var settingsWindow: NSWindow?
+    private var keyDownMonitor: Any?
+    private lazy var agentNotifications = AgentNotificationCoordinator()
+    private var cancellables: Set<AnyCancellable> = []
+    private let updateReminders = UpdateReminderPolicy()
+    private lazy var updaterController = SPUStandardUpdaterController(
+        // Without a feed URL in Info.plist the updater stays off instead of failing at launch.
+        startingUpdater: Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil,
+        updaterDelegate: updateReminders,
+        userDriverDelegate: nil)
+    private lazy var updatePreferences = UpdatePreferences(updater: updaterController.updater)
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        agentNotifications.start()
+        agentNotifications.onOpenSession = { [weak self] sessionID in
+            guard let self else { return }
+            NSApp.unhide(nil)
+            self.window?.makeKeyAndOrderFront(nil)
+            self.workspace.openInActivePane(sessionID)
+            NSRunningApplication.current.activate(options: [.activateAllWindows])
+        }
+        workspace.onClaudeAttention = { [weak self] session, kind in
+            self?.agentNotifications.deliver(.claude(kind), from: session)
+        }
+        workspace.onCodexAttention = { [weak self] session in
+            self?.agentNotifications.deliver(.codex, from: session)
+        }
+        workspace.onCloseSession = { [weak self] sessionID in
+            self?.terminalProcesses.terminate(sessionID)
+        }
+        remoteControl.attach(to: workspace)
+        pullRequests.attach(to: workspace)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        SidebarFont.registerNerdFont()
+        installMainMenu()
+        installApplicationShortcuts()
+        let content = WorkspaceView()
+            .environmentObject(workspace)
+            .environmentObject(settings)
+            .environmentObject(terminalProcesses)
+            .environmentObject(remoteControl)
+            .environmentObject(pullRequests)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false)
+        window.title = "MDTerm"
+        // Keep the title for Window menu / Mission Control, but don't draw it in
+        // the titlebar — the header stays clean.
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        let hosting = NSHostingView(rootView: content)
+        // Do NOT let SwiftUI content drive the window size. Each SwiftTerm pane
+        // reports an intrinsic width (~its column count), so by default adding a
+        // second pane side-by-side doubles the hosting view's minimum width and
+        // AppKit grows the window to fit — an animated resize that sweeps every
+        // pane's size and storms the shells with SIGWINCH. With no sizing options
+        // the window stays user-controlled and a split just divides existing space.
+        if #available(macOS 13.0, *) {
+            hosting.sizingOptions = []
+        }
+        window.contentView = hosting
+        window.contentMinSize = NSSize(width: 980, height: 620)
+        window.delegate = self
+        window.isReleasedWhenClosed = false
+        installTitlebarToggle(in: window)
+        let restoredFrame = window.setFrameUsingName(
+            Self.mainWindowFrameAutosaveName)
+        window.setFrameAutosaveName(Self.mainWindowFrameAutosaveName)
+        if !restoredFrame {
+            window.center()
+        }
+        window.makeKeyAndOrderFront(nil)
+        self.window = window
+
+        // Ask for macOS notification permission in context, the first time this
+        // installation actually launches Claude or Codex inside MDTerm.
+        workspace.$claudeSessionIDs
+            .combineLatest(workspace.$codexSessionIDs)
+            .filter { !$0.isEmpty || !$1.isEmpty }
+            .first()
+            .sink { [weak self] _, _ in
+                self?.agentNotifications.prepareAuthorization()
+            }
+            .store(in: &cancellables)
+
+        NSRunningApplication.current.activate(options: [.activateAllWindows])
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        agentNotifications.applicationDidBecomeActive()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard ApplicationWindowLifecycle.shouldHide(
+            candidate: sender,
+            mainWindow: window) else { return true }
+        NSApp.hide(nil)
+        return false
+    }
+
+    func applicationShouldHandleReopen(
+        _ sender: NSApplication,
+        hasVisibleWindows flag: Bool
+    ) -> Bool {
+        sender.unhide(nil)
+        window?.makeKeyAndOrderFront(nil)
+        NSRunningApplication.current.activate(options: [.activateAllWindows])
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        workspace.prepareForTermination(settings.quitBehavior)
+        if let keyDownMonitor {
+            NSEvent.removeMonitor(keyDownMonitor)
+            self.keyDownMonitor = nil
+        }
+        terminalProcesses.terminateAll(force: true)
+        // Release every SwiftTerm view so its PTY descriptors and observers are
+        // dismantled before the process exits.
+        window?.contentView = nil
+        settingsWindow?.contentView = nil
+        return .terminateNow
+    }
+
+    @objc private func toggleSidebar(_ sender: Any?) {
+        workspace.toggleSidebar()
+    }
+
+    @objc private func showFindBar(_ sender: Any?) {
+        workspace.showFind()
+    }
+
+    @objc private func focusPane(_ sender: NSMenuItem) {
+        workspace.focusGridPane(at: sender.tag)
+    }
+
+    @objc private func toggleFocusedPaneMaximize(_ sender: Any?) {
+        workspace.toggleFocusedPaneMaximize()
+    }
+
+    @objc private func hideFocusedPane(_ sender: Any?) {
+        guard let session = workspace.selectedSession else { return }
+        workspace.hide(session)
+    }
+
+    @objc private func openFocusedWorkspaceInLiteCode(_ sender: Any?) {
+        guard settings.opensWorkspaceInLiteCode,
+              let folder = workspace.focusedPaneWorkspace else { return }
+        LiteCodeIntegration.open(folder)
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(openFocusedWorkspaceInLiteCode(_:)) else { return true }
+        return settings.opensWorkspaceInLiteCode
+            && workspace.focusedPaneWorkspace != nil
+            && LiteCodeIntegration.applicationURL != nil
+    }
+
+    /// SwiftTerm treats Option as Meta and consumes Option-letter key events
+    /// before AppKit can dispatch an Option-only menu equivalent. Handle this
+    /// application shortcut ahead of the focused terminal while leaving every
+    /// other Option combination available to the shell.
+    private func installApplicationShortcuts() {
+        keyDownMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+            [weak self] event in
+            guard ApplicationKeyboardShortcut.isTogglePaneMaximize(event) else {
+                return event
+            }
+            self?.workspace.toggleFocusedPaneMaximize()
+            return nil
+        }
+    }
+
+    @objc private func createOpenSession(_ sender: NSMenuItem) {
+        workspace.createOpenSessionFromFocusedPane(
+            asNewPane: sender.keyEquivalentModifierMask.contains(.shift)
+                || settings.opensNewTerminalsInSplit)
+    }
+
+    @objc private func createWorkspaceSession(_ sender: NSMenuItem) {
+        workspace.createWorkspaceSessionFromFocusedPane(
+            asNewPane: sender.keyEquivalentModifierMask.contains(.shift)
+                || settings.opensNewTerminalsInSplit)
+    }
+
+    @objc private func showAboutPanel(_ sender: Any?) {
+        let applicationVersion = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString"
+        ) as? String
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationVersion: applicationVersion ?? "",
+            // The package uses the marketing version as CFBundleVersion too.
+            // Suppress that duplicate build value so AppKit renders only
+            // "Version 1.1.7", not "Version 1.1.7 (1.1.7)".
+            .version: "",
+        ])
+    }
+
+    @objc private func showSettings(_ sender: Any?) {
+        if let settingsWindow {
+            settingsWindow.makeKeyAndOrderFront(nil)
+            NSRunningApplication.current.activate(options: [.activateAllWindows])
+            return
+        }
+
+        let content = SettingsView()
+            .environmentObject(settings)
+            .environmentObject(remoteControl)
+            .environmentObject(updatePreferences)
+        let hosting = NSHostingView(rootView: content)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 540, height: 560),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false)
+        window.title = "Settings"
+        window.contentView = hosting
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        settingsWindow = window
+        NSRunningApplication.current.activate(options: [.activateAllWindows])
+    }
+
+    /// Pin the sidebar toggle to the trailing edge of the window titlebar (next
+    /// to the "MDTerm" title, flush against the window's right edge).
+    private func installTitlebarToggle(in window: NSWindow) {
+        let button = SidebarToggleButton()
+            .environmentObject(workspace)
+        let hosting = NSHostingView(rootView: button)
+        hosting.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = hosting
+        accessory.layoutAttribute = .right
+        window.addTitlebarAccessoryViewController(accessory)
+    }
+
+    private func installMainMenu() {
+        let mainMenu = NSMenu()
+
+        // Application — macOS does not synthesize this menu because MDTerm builds
+        // its NSMenu tree manually. In particular, the standard ⌘Q shortcut only
+        // exists when an item targeting NSApplication.terminate(_:) is present.
+        let applicationMenu = NSMenu(title: "MDTerm")
+        let aboutItem = NSMenuItem(
+            title: "About MDTerm",
+            action: #selector(showAboutPanel(_:)),
+            keyEquivalent: "")
+        aboutItem.target = self
+        applicationMenu.addItem(aboutItem)
+        let checkForUpdatesItem = NSMenuItem(
+            title: "Check for Updates…",
+            action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+            keyEquivalent: "")
+        checkForUpdatesItem.image = NSImage(
+            systemSymbolName: "arrow.triangle.2.circlepath",
+            accessibilityDescription: "Check for Updates")
+        checkForUpdatesItem.target = updaterController
+        applicationMenu.addItem(checkForUpdatesItem)
+        let settingsItem = NSMenuItem(
+            title: "Settings…",
+            action: #selector(showSettings(_:)),
+            keyEquivalent: ",")
+        settingsItem.image = NSImage(
+            systemSymbolName: "gearshape",
+            accessibilityDescription: "Settings")
+        settingsItem.keyEquivalentModifierMask = .command
+        settingsItem.target = self
+        applicationMenu.addItem(settingsItem)
+        applicationMenu.addItem(.separator())
+        applicationMenu.addItem(menuItem("Hide MDTerm", #selector(NSApplication.hide(_:)), "h"))
+
+        let hideOthers = menuItem(
+            "Hide Others",
+            #selector(NSApplication.hideOtherApplications(_:)),
+            "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        applicationMenu.addItem(hideOthers)
+        applicationMenu.addItem(
+            NSMenuItem(title: "Show All",
+                       action: #selector(NSApplication.unhideAllApplications(_:)),
+                       keyEquivalent: ""))
+        applicationMenu.addItem(.separator())
+
+        let quitItem = menuItem("Quit MDTerm", #selector(NSApplication.terminate(_:)), "q")
+        quitItem.target = NSApp
+        applicationMenu.addItem(quitItem)
+        addSubmenu(applicationMenu, to: mainMenu)
+
+        // File — keyboard terminal creation targets the focused pane. Shift asks
+        // for another pane; a full six-pane grid replaces the focused pane.
+        let fileMenu = NSMenu(title: "File")
+        fileMenu.addItem(terminalCreationItem(
+            "New Terminal",
+            #selector(createOpenSession(_:)),
+            "n"))
+        fileMenu.addItem(terminalCreationItem(
+            "New Terminal in Split Pane",
+            #selector(createOpenSession(_:)),
+            "n",
+            modifiers: [.command, .shift]))
+        fileMenu.addItem(.separator())
+        fileMenu.addItem(terminalCreationItem(
+            "New Workspace Terminal",
+            #selector(createWorkspaceSession(_:)),
+            "t"))
+        fileMenu.addItem(terminalCreationItem(
+            "New Workspace Terminal in Split Pane",
+            #selector(createWorkspaceSession(_:)),
+            "t",
+            modifiers: [.command, .shift]))
+        addSubmenu(fileMenu, to: mainMenu)
+
+        // Edit — Copy / Paste route through the responder chain (nil target) to
+        // the focused terminal view, which implements them.
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(menuItem("Copy", #selector(NSText.copy(_:)), "c"))
+        editMenu.addItem(menuItem("Paste", #selector(NSText.paste(_:)), "v"))
+        editMenu.addItem(.separator())
+        let findItem = NSMenuItem(
+            title: "Find…",
+            action: #selector(showFindBar(_:)),
+            keyEquivalent: "f")
+        findItem.keyEquivalentModifierMask = .command
+        findItem.target = self
+        editMenu.addItem(findItem)
+        addSubmenu(editMenu, to: mainMenu)
+
+        // View — Toggle Sidebar (⌘B).
+        let viewMenu = NSMenu(title: "View")
+        let toggleSidebarItem = NSMenuItem(
+            title: "Toggle Sidebar",
+            action: #selector(toggleSidebar(_:)),
+            keyEquivalent: "b")
+        toggleSidebarItem.keyEquivalentModifierMask = .command
+        toggleSidebarItem.target = self
+        viewMenu.addItem(toggleSidebarItem)
+        addSubmenu(viewMenu, to: mainMenu)
+
+        // Panes — maximize/restore the focused pane with ⌥F, or quick-switch
+        // with ⌘1…⌘6 to the Nth pane in the grid (max 6 panes).
+        let panesMenu = NSMenu(title: "Panes")
+        let toggleMaximizeItem = NSMenuItem(
+            title: "Toggle Pane Maximize",
+            action: #selector(toggleFocusedPaneMaximize(_:)),
+            keyEquivalent: "f")
+        toggleMaximizeItem.keyEquivalentModifierMask = .option
+        toggleMaximizeItem.target = self
+        panesMenu.addItem(toggleMaximizeItem)
+        let hidePaneItem = NSMenuItem(
+            title: "Hide Focused Pane",
+            action: #selector(hideFocusedPane(_:)),
+            keyEquivalent: "w")
+        hidePaneItem.keyEquivalentModifierMask = .command
+        hidePaneItem.target = self
+        panesMenu.addItem(hidePaneItem)
+        let liteCodeItem = NSMenuItem(
+            title: "Open Workspace in LiteCode",
+            action: #selector(openFocusedWorkspaceInLiteCode(_:)),
+            keyEquivalent: "r")
+        liteCodeItem.keyEquivalentModifierMask = .command
+        liteCodeItem.target = self
+        panesMenu.addItem(liteCodeItem)
+        panesMenu.addItem(.separator())
+        for n in 1...6 {
+            let item = NSMenuItem(title: "Pane \(n)",
+                                  action: #selector(focusPane(_:)),
+                                  keyEquivalent: "\(n)")
+            item.keyEquivalentModifierMask = .command
+            item.tag = n - 1
+            item.target = self
+            panesMenu.addItem(item)
+        }
+        addSubmenu(panesMenu, to: mainMenu)
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    /// A menu item with a ⌘-key equivalent and a `nil` target so the action
+    /// dispatches down the responder chain.
+    private func menuItem(_ title: String, _ action: Selector, _ key: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = .command
+        return item
+    }
+
+    private func terminalCreationItem(
+        _ title: String,
+        _ action: Selector,
+        _ key: String,
+        modifiers: NSEvent.ModifierFlags = .command
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        item.target = self
+        return item
+    }
+
+    private func addSubmenu(_ menu: NSMenu, to mainMenu: NSMenu) {
+        let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        mainMenu.addItem(item)
+    }
+}
+
+enum ApplicationKeyboardShortcut {
+    /// Hardware key code 3 is the ANSI F key. Matching the physical key keeps
+    /// the shortcut stable when Option changes the produced character (for
+    /// example, Option-F produces ƒ on the U.S. keyboard layout).
+    static func isTogglePaneMaximize(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags
+            .intersection([.command, .control, .option, .shift])
+        return event.keyCode == 3 && modifiers == .option
+    }
+}
