@@ -13,9 +13,13 @@
 
 ## Download
 
-Build `MDTerm-<version>.dmg` with `./scripts/package.sh <version>` (see
-[Build from source](#build-from-source)), open it, and drag **MDTerm** into
-your **Applications** folder.
+1. Download the latest `MDTerm-<version>.dmg` from the
+   [Releases page](https://github.com/diennn-gg/mdterm/releases/latest).
+2. Open the `.dmg` and drag **MDTerm** into your **Applications** folder.
+3. Eject the disk image, then open MDTerm from Applications — the first time,
+   follow [First launch](#first-launch) below.
+
+Prefer to compile it yourself? See [Build from source](#build-from-source).
 
 ### First launch
 
@@ -50,13 +54,17 @@ Installing an update quits MDTerm, which ends every open terminal session —
 finish or save running work first. Workspace folders and settings are kept;
 sessions are rebuilt fresh on launch.
 
-**Manual upgrade** (or if you are on `v1.1.2` or older, which predates in-app
-updates): quit MDTerm with **⌘Q**, build the latest `.dmg` with `./scripts/package.sh`, and drag **MDTerm**
-into **Applications**, choosing **Replace**. A manually downloaded copy carries
-the quarantine flag again, so repeat a [first-launch](#first-launch) step if
-macOS blocks it.
+**Manual upgrade**: quit MDTerm with **⌘Q**, download the latest `.dmg` from
+the [Releases page](https://github.com/diennn-gg/mdterm/releases/latest), and
+drag **MDTerm** into **Applications**, choosing **Replace**. A manually
+downloaded copy carries the quarantine flag again, so repeat a
+[first-launch](#first-launch) step if macOS blocks it.
 
-Releases since `v1.1.32` are signed with the same identity, so macOS keeps
+Coming from a build older than `v1.1.60` (including the upstream mTerm
+releases)? Those builds check a different update feed, so install `v1.1.60` or
+newer manually once; in-app updates work from then on.
+
+Releases since `v1.1.60` are signed with the same identity, so macOS keeps
 permissions you already granted (Notifications, folder access) across upgrades.
 Coming from an older, ad-hoc-signed build, macOS may ask for them once more.
 
