@@ -29,8 +29,11 @@ if [[ "$OUTPUT" != /* ]]; then
     OUTPUT="$ROOT/$OUTPUT"
 fi
 
-GENERATE_APPCAST="$ROOT/.build/artifacts/sparkle/Sparkle/bin/generate_appcast"
-SIGN_UPDATE="$ROOT/.build/artifacts/sparkle/Sparkle/bin/sign_update"
+# SwiftPM versions differ in where they extract Sparkle's binary artifact.
+SPARKLE_BIN="$ROOT/.build/artifacts/sparkle/Sparkle/bin"
+[ -d "$SPARKLE_BIN" ] || SPARKLE_BIN="$ROOT/.build/artifacts/sparkle/bin"
+GENERATE_APPCAST="$SPARKLE_BIN/generate_appcast"
+SIGN_UPDATE="$SPARKLE_BIN/sign_update"
 
 [ -f "$DMG" ] || {
     echo "error: package first; missing $DMG" >&2
