@@ -166,7 +166,7 @@ swift test --filter WorkspaceStoreTests/testToggleMaximizeCollapsesThenRestoresL
 ```
 
 The script does a release build, assembles `MDTerm.app` (embedding Sparkle and
-`packaging/AppIcon.icns` when the icon is present), code-signs it with a stable
+`Sources/MDTerm/Resources/AppIcon.icns`), code-signs it with a stable
 self-signed identity (`MDTerm Self-Signed`, created once via
 `scripts/create-signing-cert.sh`) so macOS keeps granted permissions across
 updates, and packs it into a drag-to-Applications `.dmg`. Without that identity

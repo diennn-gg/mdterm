@@ -59,6 +59,13 @@ final class MDTermAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         SidebarFont.registerNerdFont()
+        // An unbundled .build binary has no Info.plist icon, so the Dock would
+        // show the generic "exec" tile. Packaged apps use CFBundleIconFile.
+        if Bundle.main.bundleIdentifier == nil,
+           let url = Bundle.module.url(forResource: "AppIcon", withExtension: "icns"),
+           let icon = NSImage(contentsOf: url) {
+            NSApp.applicationIconImage = icon
+        }
         installMainMenu()
         installApplicationShortcuts()
         let content = WorkspaceView()
