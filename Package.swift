@@ -27,7 +27,12 @@ let package = Package(
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
-            // The Nerd Font that sidebar text falls back to (SidebarFont).
-            resources: [.copy("Resources/JetBrainsMonoNerdFontMono-Regular.ttf")]),
+            // The Nerd Font that sidebar text falls back to (SidebarFont), and
+            // the app icon (embedded by package.sh; set at runtime when the
+            // binary runs unbundled from .build).
+            resources: [
+                .copy("Resources/JetBrainsMonoNerdFontMono-Regular.ttf"),
+                .copy("Resources/AppIcon.icns"),
+            ]),
         .testTarget(name: "MDTermTests", dependencies: ["MDTerm"]),
     ])

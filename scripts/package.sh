@@ -92,13 +92,13 @@ else
     echo "    Sparkle updates: disabled (set MDTERM_FEED_URL and MDTERM_FEED_PUBLIC_KEY to enable)"
 fi
 
-# Optional app icon: drop an AppIcon.icns at packaging/AppIcon.icns to embed it.
-if [ -f "$ROOT/packaging/AppIcon.icns" ]; then
-    cp "$ROOT/packaging/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" \
-        "$APP/Contents/Info.plist" >/dev/null
-    echo "    embedded packaging/AppIcon.icns"
-fi
+# App icon. It lives with the SwiftPM resources so unbundled `swift run` /
+# .build launches can show it in the Dock too.
+ICON="$ROOT/Sources/MDTerm/Resources/AppIcon.icns"
+cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
+/usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" \
+    "$APP/Contents/Info.plist" >/dev/null
+echo "    embedded Sources/MDTerm/Resources/AppIcon.icns"
 
 echo "==> Code-signing"
 SIGN_IDENTITY="${MDTERM_SIGN_IDENTITY:-MDTerm Self-Signed}"
