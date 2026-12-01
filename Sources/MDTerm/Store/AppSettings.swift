@@ -51,7 +51,7 @@ final class AppSettings: ObservableObject {
         static let quitBehavior = "mdterm.settings.quitBehavior"
         static let themeID = "mdterm.settings.themeID"
         static let scrollbackLines = "mdterm.settings.scrollbackLines"
-        static let opensWorkspaceInLiteCode = "mdterm.settings.opensWorkspaceInLiteCode"
+        static let opensWorkspaceInVSCode = "mdterm.settings.opensWorkspaceInVSCode"
     }
 
     private let defaults: UserDefaults
@@ -130,11 +130,11 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// ⌘R opens the focused pane's workspace folder in LiteCode. Opt-in, so
-    /// the shortcut does nothing for people without LiteCode.
-    @Published var opensWorkspaceInLiteCode: Bool {
+    /// ⌘R opens the focused pane's workspace folder in VS Code. Opt-in, so
+    /// the shortcut does nothing for people without VS Code.
+    @Published var opensWorkspaceInVSCode: Bool {
         didSet {
-            defaults.set(opensWorkspaceInLiteCode, forKey: Key.opensWorkspaceInLiteCode)
+            defaults.set(opensWorkspaceInVSCode, forKey: Key.opensWorkspaceInVSCode)
         }
     }
 
@@ -180,7 +180,7 @@ final class AppSettings: ObservableObject {
             .flatMap(QuitBehavior.init(rawValue:))
             ?? .restorePanes
 
-        opensWorkspaceInLiteCode = defaults.bool(forKey: Key.opensWorkspaceInLiteCode)
+        opensWorkspaceInVSCode = defaults.bool(forKey: Key.opensWorkspaceInVSCode)
 
         let storedTheme = defaults.string(forKey: Key.themeID)
             .flatMap(MDTermThemeID.init(rawValue:)) ?? .emerald

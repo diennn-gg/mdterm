@@ -177,17 +177,17 @@ final class MDTermAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         workspace.hide(session)
     }
 
-    @objc private func openFocusedWorkspaceInLiteCode(_ sender: Any?) {
-        guard settings.opensWorkspaceInLiteCode,
+    @objc private func openFocusedWorkspaceInVSCode(_ sender: Any?) {
+        guard settings.opensWorkspaceInVSCode,
               let folder = workspace.focusedPaneWorkspace else { return }
-        LiteCodeIntegration.open(folder)
+        VSCodeIntegration.open(folder)
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard menuItem.action == #selector(openFocusedWorkspaceInLiteCode(_:)) else { return true }
-        return settings.opensWorkspaceInLiteCode
+        guard menuItem.action == #selector(openFocusedWorkspaceInVSCode(_:)) else { return true }
+        return settings.opensWorkspaceInVSCode
             && workspace.focusedPaneWorkspace != nil
-            && LiteCodeIntegration.applicationURL != nil
+            && VSCodeIntegration.applicationURL != nil
     }
 
     /// SwiftTerm treats Option as Meta and consumes Option-letter key events
@@ -389,13 +389,13 @@ final class MDTermAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         hidePaneItem.keyEquivalentModifierMask = .command
         hidePaneItem.target = self
         panesMenu.addItem(hidePaneItem)
-        let liteCodeItem = NSMenuItem(
-            title: "Open Workspace in LiteCode",
-            action: #selector(openFocusedWorkspaceInLiteCode(_:)),
+        let vsCodeItem = NSMenuItem(
+            title: "Open Workspace in VS Code",
+            action: #selector(openFocusedWorkspaceInVSCode(_:)),
             keyEquivalent: "r")
-        liteCodeItem.keyEquivalentModifierMask = .command
-        liteCodeItem.target = self
-        panesMenu.addItem(liteCodeItem)
+        vsCodeItem.keyEquivalentModifierMask = .command
+        vsCodeItem.target = self
+        panesMenu.addItem(vsCodeItem)
         panesMenu.addItem(.separator())
         for n in 1...6 {
             let item = NSMenuItem(title: "Pane \(n)",
