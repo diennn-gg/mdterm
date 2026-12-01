@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="docs/images/mdterm-hero.png" alt="MDTerm — a native macOS terminal built for parallel work">
-</p>
+<h1 align="center">MDTerm</h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-12%2B-000000?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Requires macOS 12 or later">
@@ -80,26 +78,8 @@ Coming from an older, ad-hoc-signed build, macOS may ask for them once more.
 ## Themes
 
 Choose a theme in **Settings ▸ Appearance**. Changes apply live across the app
-chrome and terminal without restarting your shell.
-
-<table>
-  <tr>
-    <td width="50%"><strong>Emerald</strong><br><img src="docs/images/theme-emerald.png" alt="MDTerm using the Emerald theme"></td>
-    <td width="50%"><strong>Dracula</strong><br><img src="docs/images/theme-dracula.png" alt="MDTerm using the Dracula theme"></td>
-  </tr>
-  <tr>
-    <td width="50%"><strong>Monokai</strong><br><img src="docs/images/theme-monokai.png" alt="MDTerm using the Monokai theme"></td>
-    <td width="50%"><strong>Rosé Pine</strong><br><img src="docs/images/theme-rose-pine.png" alt="MDTerm using the Rosé Pine theme"></td>
-  </tr>
-  <tr>
-    <td width="50%"><strong>Onyx</strong><br><img src="docs/images/theme-onyx.png" alt="MDTerm using the Onyx theme"></td>
-    <td width="50%"><strong>Graphite</strong><br><img src="docs/images/theme-graphite.png" alt="MDTerm using the Graphite theme"></td>
-  </tr>
-  <tr>
-    <td width="50%"><strong>Slate</strong><br><img src="docs/images/theme-slate.png" alt="MDTerm using the Slate theme"></td>
-    <td width="50%"><strong>Carbon</strong><br><img src="docs/images/theme-carbon.png" alt="MDTerm using the Carbon theme"></td>
-  </tr>
-</table>
+chrome and terminal without restarting your shell. Themes include Emerald,
+Dracula, Monokai, Rosé Pine, Onyx, Graphite, Slate, and Carbon.
 
 ---
 
