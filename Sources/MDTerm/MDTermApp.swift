@@ -17,7 +17,8 @@ final class MDTermAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     private static let mainWindowFrameAutosaveName = "MDTerm.mainWindow"
 
     private let workspace = WorkspaceStore(
-        snapshotStore: WorkspaceSnapshotStore())
+        snapshotStore: WorkspaceSnapshotStore(),
+        folderStore: WorkspaceFolderStore())
     private let settings = AppSettings()
     private let terminalProcesses = TerminalProcessRegistry()
     private let remoteControl = RemoteControl()
