@@ -97,6 +97,7 @@ final class WorkspaceStore: ObservableObject {
     private let workspacesKey = "edev.workspace.folders"
     private let defaults: UserDefaults
     private let snapshotStore: WorkspaceSnapshotStore?
+    private let folderStore: WorkspaceFolderStore?
     private let codexTitleLookup: CodexTitleLookup
     private let codexThreadIDLookup: CodexThreadIDLookup
     private var allowsSnapshotWrites: Bool
@@ -121,6 +122,7 @@ final class WorkspaceStore: ObservableObject {
     init(
         defaults: UserDefaults = .standard,
         snapshotStore: WorkspaceSnapshotStore? = nil,
+        folderStore: WorkspaceFolderStore? = nil,
         codexTitleLookup: @escaping CodexTitleLookup = {
             await CodexThreadTitleResolver.title(for: $0)
         },
@@ -132,13 +134,21 @@ final class WorkspaceStore: ObservableObject {
     ) {
         self.defaults = defaults
         self.snapshotStore = snapshotStore
+        self.folderStore = folderStore
         self.codexTitleLookup = codexTitleLookup
         self.codexThreadIDLookup = codexThreadIDLookup
         defaults.removeObject(forKey: sessionsKey)   // clear any stale saved state
-        let restoredWorkspaces = Self.decode(
+        // The shared folder file wins; UserDefaults is only the legacy source.
+        // It is migrated once when the file does not exist yet, while an
+        // unreadable file is left untouched until the next folder mutation.
+        let legacyWorkspaces = Self.decode(
             [WorkspaceFolder].self,
             from: defaults,
             key: workspacesKey) ?? []
+        let restoredWorkspaces = folderStore?.load() ?? legacyWorkspaces
+        if let folderStore, !folderStore.containsStoredFolders {
+            folderStore.save(restoredWorkspaces)
+        }
         workspaces = restoredWorkspaces
         defaults.removeObject(forKey: "edev.workspace.history")
 
@@ -317,7 +327,11 @@ final class WorkspaceStore: ObservableObject {
         panel.allowsMultipleSelection = false
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let path = url.standardizedFileURL.path
+        addWorkspace(path: url.path)
+    }
+
+    func addWorkspace(path rawPath: String) {
+        let path = URL(fileURLWithPath: rawPath).standardizedFileURL.path
         guard !workspaces.contains(where: { $0.path == path }) else { return }
         workspaces.append(WorkspaceFolder(path: path))
         persist()
@@ -1026,6 +1040,8 @@ final class WorkspaceStore: ObservableObject {
     }
 
     private func persist() {
+        folderStore?.save(workspaces)
+        // Kept as a mirror so an older MDTerm build still finds the folders.
         Self.encode(workspaces, to: defaults, key: workspacesKey)
     }
 

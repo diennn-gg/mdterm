@@ -88,7 +88,14 @@ position do not survive `⌘Q`.
 Single `@MainActor ObservableObject`, the source of truth for everything:
 `sessions`, `workspaces` (folders), selection/hover/drag IDs, and the `grid`.
 All mutations (create/close/hide/place/maximize/resize) go through it. Workspace
-folders remain persisted in UserDefaults. Durable terminal state is separately
+folders are persisted by `WorkspaceFolderStore` to
+`~/Library/Application Support/MDTerm/workspace-folders-v1.json`, beside the
+snapshot. Do not move them back to UserDefaults alone: its domain depends on
+process identity (an unbundled `.build` binary writes `MDTerm.plist`, the app
+writes `com.mdterm.app`), so folders added in one launch mode vanished in the
+other while the shared snapshot survived and detached their sessions. The old
+`edev.workspace.folders` default is migrated once when the file is missing and
+is still mirrored for older builds. Durable terminal state is separately
 written atomically to
 `~/Library/Application Support/MDTerm/workspace-v1.json` through
 `WorkspaceSnapshotStore`: ordered sessions, stable titles/manual-rename flags,
