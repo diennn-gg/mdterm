@@ -29,8 +29,8 @@ struct SettingsView: View {
                 .font(.headline)
 
             FormGrid(horizontalSpacing: 18, verticalSpacing: 14) {
-                FormGridRow("Open new terminals in") {
-                    Picker("Open new terminals in", selection: $settings.newTerminalPlacement) {
+                FormGridRow("Open terminals in") {
+                    Picker("Open terminals in", selection: $settings.newTerminalPlacement) {
                         ForEach(NewTerminalPlacement.allCases) { placement in
                             Text(placement.title).tag(placement)
                         }

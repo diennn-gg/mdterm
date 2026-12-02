@@ -513,12 +513,16 @@ enum SessionSidebarClickAction: Equatable {
     case openNewPane
     case rename
 
+    /// A plain click follows the "Open terminals in" setting; Command inverts
+    /// it, so the other placement is always one modifier away.
     static func resolve(
         clickCount: Int,
-        modifierFlags: NSEvent.ModifierFlags
+        modifierFlags: NSEvent.ModifierFlags,
+        opensInSplit: Bool = false
     ) -> Self {
         if clickCount >= 2 { return .rename }
-        return modifierFlags.contains(.command) ? .openNewPane : .openActivePane
+        let wantsSplit = modifierFlags.contains(.command) != opensInSplit
+        return wantsSplit ? .openNewPane : .openActivePane
     }
 }
 
@@ -646,7 +650,8 @@ private struct SessionSidebarRow: View {
             // the second click of a double-click still enters rename mode.
             switch SessionSidebarClickAction.resolve(
                 clickCount: NSApp.currentEvent?.clickCount ?? 1,
-                modifierFlags: NSEvent.modifierFlags
+                modifierFlags: NSEvent.modifierFlags,
+                opensInSplit: settings.opensNewTerminalsInSplit
             ) {
             case .openActivePane:
                 workspace.openInActivePane(session.id)
