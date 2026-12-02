@@ -3,13 +3,13 @@
     <channel>
         <title>MDTerm</title>
         <item>
-            <title>1.1.60</title>
-            <pubDate>Tue, 01 Dec 2026 16:48:50 +0700</pubDate>
-            <link>https://github.com/diennn-gg/mdterm/releases/tag/v1.1.60</link>
-            <sparkle:version>1.1.60</sparkle:version>
-            <sparkle:shortVersionString>1.1.60</sparkle:shortVersionString>
+            <title>1.1.61</title>
+            <pubDate>Wed, 02 Dec 2026 08:17:25 +0700</pubDate>
+            <link>https://github.com/diennn-gg/mdterm/releases/tag/v1.1.61</link>
+            <sparkle:version>1.1.61</sparkle:version>
+            <sparkle:shortVersionString>1.1.61</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/diennn-gg/mdterm/releases/download/v1.1.60/MDTerm-1.1.60.dmg" length="6174099" type="application/octet-stream" sparkle:edSignature="Nb9iRTSgPa7bqtdGZrXYAXNPKRv85EV7coDpvb+D5oR8T2xH2+dXyXPdm/JIQI+Dp3yQXPTu3fTlg7O2hPRpAg=="/>
+            <enclosure url="https://github.com/diennn-gg/mdterm/releases/download/v1.1.61/MDTerm-1.1.61.dmg" length="6178211" type="application/octet-stream" sparkle:edSignature="8KPqVX1HrgsufAZ4Kpu8m73pJrXavJv3BLmPalgRhAQ550noXHB+K2NAJWrv16n7GHWGJ0pl7xsaX2tMez3ABQ=="/>
         </item>
     </channel>
 </rss>
