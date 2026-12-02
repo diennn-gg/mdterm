@@ -109,10 +109,12 @@ PIDs, process status, transient agent titles, working/attention state, hover,
 drag, resize, and find UI are runtime-only and must not be added to the schema.
 `savedGrid` backs maximize↔restore and is cleared by any structural grid change.
 Keyboard creation commands explicitly target `selectedSessionID`. A normal
-sidebar session click replaces the focused pane; it must not use the last-hovered
+sidebar session click follows the "Open terminals in" placement setting. With
+Current Pane it replaces the focused pane; it must not use the last-hovered
 pane because that hover becomes stale after the pointer enters the sidebar.
-Command-click adds a hidden session as a split, or focuses it if it is already
-visible, retaining the normal six-pane fallback when the grid is full. Sidebar
+With New Split it adds a hidden session as a split, or focuses it if it is already
+visible, retaining the normal six-pane fallback when the grid is full.
+Command-click always does the opposite of the setting. Sidebar
 creation actions also replace the focused pane; stale hover state must not
 override an explicit pane selection.
 `renameSession` is the only user-title mutation path. A manually renamed stable
@@ -133,8 +135,8 @@ the pane-grid invariant forbids showing the same terminal view more than once.
 `AppSettings` is the persistent `@MainActor ObservableObject` for terminal font
 family, terminal content size, sidebar text size and width, the 16-color ANSI
 palette, and the
-default new-terminal placement. The placement defaults to the current pane;
-normal creation actions honor it, while explicitly split-labelled actions and
+default terminal placement. The placement defaults to the current pane;
+normal creation actions and plain sidebar session clicks honor it, while explicitly split-labelled actions and
 ⇧⌘N/⇧⌘T always request a split. The app delegate owns one instance and injects
 it into both `WorkspaceView` and the
 retained Settings window. Values are validated when loaded from UserDefaults;
