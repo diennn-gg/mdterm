@@ -77,6 +77,10 @@ final class WorkspaceStore: ObservableObject {
     /// Kept separately so each session's stable "Terminal N" title is restored
     /// when shell integration reports that the pane is idle again.
     @Published private(set) var agentSessionTitles: [SessionRecord.ID: String] = [:]
+    /// The directory an active Claude process reports through its hooks, when it
+    /// works somewhere other than the shell (e.g. a git worktree). Runtime-only:
+    /// cleared at every foreground-command change and never persisted.
+    @Published private(set) var agentWorkingDirectories: [SessionRecord.ID: String] = [:]
     /// User-renamed sessions always display their stable title instead of an
     /// agent-supplied transient OSC title.
     private var manuallyRenamedSessionIDs: Set<SessionRecord.ID> = [] {
@@ -368,7 +372,7 @@ final class WorkspaceStore: ObservableObject {
         let session = makeSession(
             workingDirectory: source.workingDirectory,
             workspaceID: source.workspaceID)
-        let target = grid.paneIDs.contains(sourceID) ? sourceID : activePaneSessionID
+        let target = grid.paneIDs.contains(sourceID) ? sourceID : focusedPaneSessionID
         addSession(session, asNewPane: true, replacingPane: target)
     }
 
@@ -383,6 +387,7 @@ final class WorkspaceStore: ObservableObject {
         agentAwaitingSessionIDs.remove(session.id)
         agentAttentionSessionIDs.remove(session.id)
         agentSessionTitles.removeValue(forKey: session.id)
+        agentWorkingDirectories.removeValue(forKey: session.id)
         manuallyRenamedSessionIDs.remove(session.id)
         agentResumeDescriptors.removeValue(forKey: session.id)
         agentRestorationPhases.removeValue(forKey: session.id)
@@ -472,6 +477,7 @@ final class WorkspaceStore: ObservableObject {
         // A new shell command starts a fresh title scope. This also restores the
         // stable title on `precmd` idle after Ctrl-C, `/exit`, or normal exit.
         agentSessionTitles.removeValue(forKey: id)
+        if agentWorkingDirectories[id] != nil { agentWorkingDirectories[id] = nil }
         if command != "codex" {
             cancelCodexTitleResolution(for: id)
             cancelCodexLocatorResolution(for: id)
@@ -896,14 +902,6 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    /// The pane to target for sidebar actions: the pane under the cursor, else
-    /// the focused pane, else the first pane. Nil only when the grid is empty.
-    private var activePaneSessionID: SessionRecord.ID? {
-        if let hovered = hoveredSessionID, grid.paneIDs.contains(hovered) { return hovered }
-        if let selected = selectedSessionID, grid.paneIDs.contains(selected) { return selected }
-        return grid.paneIDs.first
-    }
-
     /// The keyboard target is the focused/selected visible pane. Falling back to
     /// the first pane only covers transient states before selection catches up.
     private var focusedPaneSessionID: SessionRecord.ID? {
@@ -951,9 +949,8 @@ final class WorkspaceStore: ObservableObject {
         if grid.addPane(id) {
             selectedSessionID = id
         } else {
-            // Keyboard-created splits pass the focused pane explicitly; sidebar
-            // actions pass their hover-aware active pane.
-            show(id, inPaneWith: fallbackTarget ?? activePaneSessionID)
+            // Every caller passes the focused pane explicitly.
+            show(id, inPaneWith: fallbackTarget ?? focusedPaneSessionID)
         }
     }
 
@@ -968,8 +965,10 @@ final class WorkspaceStore: ObservableObject {
     /// Sidebar Command-click: add a hidden session as another pane, or only
     /// focus it when it is already visible. `showInNewPane` retains the existing
     /// six-pane fallback and placement rules used by keyboard-created splits.
+    /// At capacity it replaces the focused pane, never the last-hovered one:
+    /// the pointer is in the sidebar, so that hover value is stale.
     func openInNewPane(_ id: SessionRecord.ID) {
-        showInNewPane(id)
+        showInNewPane(id, fallbackTarget: focusedPaneSessionID)
     }
 
     func allowedZones(forPaneWith id: SessionRecord.ID) -> Set<DropZone> {
@@ -1063,6 +1062,13 @@ final class WorkspaceStore: ObservableObject {
               claudeSessionIDs.contains(id) else { return }
         agentRestorationPhases[id] = .acknowledged
         agentResumeDescriptors[id] = .claude(sessionID: sessionID)
+    }
+
+    func reportClaudeWorkingDirectory(_ id: SessionRecord.ID, path: String) {
+        guard session(for: id) != nil,
+              claudeSessionIDs.contains(id),
+              agentWorkingDirectories[id] != path else { return }
+        agentWorkingDirectories[id] = path
     }
 
     /// Records the session file the pane's OMP process holds open, so a

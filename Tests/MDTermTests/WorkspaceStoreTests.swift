@@ -181,6 +181,25 @@ final class WorkspaceStoreTests: XCTestCase {
         XCTAssertEqual(store.selectedSessionID, created.id)
     }
 
+    func testOpenInNewPaneAtCapacityReplacesFocusedPaneNotStaleHoveredPane() {
+        let store = WorkspaceStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        for _ in 0..<6 { store.createSession(asNewPane: true) }
+        XCTAssertEqual(store.grid.paneIDs.count, 6)
+        let hidden = store.sessions.first { !store.grid.paneIDs.contains($0.id) }!.id
+        let panes = store.grid.paneIDs
+
+        // The pointer last rested on pane 1 before moving to the sidebar, but
+        // the user explicitly focused pane 5.
+        store.hoveredSessionID = panes[0]
+        store.focusGridPane(at: 4)
+        store.openInNewPane(hidden)
+
+        var expected = panes
+        expected[4] = hidden
+        XCTAssertEqual(store.grid.paneIDs, expected)
+        XCTAssertEqual(store.selectedSessionID, hidden)
+    }
+
     func testOpenInActivePaneFocusesAlreadyVisibleSession() {
         let store = WorkspaceStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         let a = store.sessions[0].id
@@ -196,6 +215,21 @@ final class WorkspaceStoreTests: XCTestCase {
         XCTAssertEqual(store.grid.columns[0].panes, [a])
         XCTAssertEqual(store.grid.columns[1].panes, [b])
         XCTAssertEqual(store.selectedSessionID, b)           // just focused
+    }
+
+    func testClaudeWorkingDirectoryIsAcceptedOnlyWhileClaudeRunsAndClearsOnExit() {
+        let store = WorkspaceStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let id = store.sessions[0].id
+
+        store.reportClaudeWorkingDirectory(id, path: "/repo-wt")
+        XCTAssertNil(store.agentWorkingDirectories[id], "Not while the shell owns the pane")
+
+        store.setForeground(id, command: "claude")
+        store.reportClaudeWorkingDirectory(id, path: "/repo-wt")
+        XCTAssertEqual(store.agentWorkingDirectories[id], "/repo-wt")
+
+        store.setForeground(id, command: nil)
+        XCTAssertNil(store.agentWorkingDirectories[id])
     }
 
     func testRenameSessionUpdatesStableAndDisplayedTitle() {

@@ -101,6 +101,45 @@ enum ClaudeIntegration {
         return UUID(uuidString: String(fields[2]))
     }
 
+    /// The directory Claude itself works in, from the official `cwd` field of
+    /// its hook input. It can differ from the shell's OSC 7 directory: a
+    /// session that entered a git worktree keeps the shell at the repository
+    /// root. The path travels hex-encoded so no byte of it can end the OSC or
+    /// split its fields. Accepted only while Claude owns the pane.
+    static func workingDirectory(
+        from payload: ArraySlice<UInt8>,
+        foregroundCommand: String?
+    ) -> String? {
+        guard foregroundCommand == "claude",
+              let text = payloadText(payload) else { return nil }
+        let fields = text.split(separator: ";", omittingEmptySubsequences: false)
+        guard fields.count == 3,
+              fields[0] == "cwd",
+              fields[1] == Substring(payloadMarker),
+              let bytes = hexBytes(fields[2]),
+              let path = String(bytes: bytes, encoding: .utf8),
+              path.hasPrefix("/"),
+              !path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F })
+        else { return nil }
+        return path
+    }
+
+    private static func hexBytes(_ text: Substring) -> [UInt8]? {
+        // isHexDigit also rejects the sign UInt8(_:radix:) would accept.
+        guard !text.isEmpty, text.count.isMultiple(of: 2), text.count <= 8192,
+              text.allSatisfy(\.isHexDigit) else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(text.count / 2)
+        var index = text.startIndex
+        while index < text.endIndex {
+            let next = text.index(index, offsetBy: 2)
+            guard let byte = UInt8(text[index..<next], radix: 16) else { return nil }
+            bytes.append(byte)
+            index = next
+        }
+        return bytes
+    }
+
     private static func payloadText(_ payload: ArraySlice<UInt8>) -> String? {
         guard payload.allSatisfy({ $0 >= 0x20 || $0 == 0x09 }),
               let text = String(bytes: payload, encoding: .utf8) else {
@@ -277,11 +316,27 @@ enum ClaudeIntegration {
     }()
 
     /// Read stdin before exiting so Claude never races a closed hook input pipe.
-    /// Only SessionStart extracts its official session_id; no branch reads prompt,
-    /// transcript, tool, or assistant content.
+    /// SessionStart extracts its official session_id, and lifecycle hooks the
+    /// official `cwd` (hex-encoded); no branch reads prompt, transcript, tool,
+    /// or assistant content.
     private static let hookScript = """
     #!/bin/sh
     input="$(cat)"
+    cwd_sequence=''
+    case "$1" in
+      session_started|turn_started|turn_completed)
+        cwd="$(printf '%s' "$input" | /usr/bin/plutil -extract cwd raw -o - - 2>/dev/null || true)"
+        case "$cwd" in
+          /*)
+            cwd_hex="$(printf '%s' "$cwd" | /usr/bin/od -An -v -tx1 | /usr/bin/tr -d ' \\n')"
+            case "$cwd_hex" in
+              ''|*[!0123456789abcdef]*) ;;
+              *) cwd_sequence="\\u001b]777;cwd;MDTerm Claude;${cwd_hex}\\u0007" ;;
+            esac
+            ;;
+        esac
+        ;;
+    esac
     case "$1" in
       session_started)
         session_id="$(printf '%s' "$input" | /usr/bin/plutil -extract session_id raw -o - - 2>/dev/null || true)"
@@ -303,8 +358,8 @@ enum ClaudeIntegration {
             completion_sequence="\\\\u001b]777;state;MDTerm Claude;turn_completed\\\\u0007"
             ;;
         esac
-        if [ -n "$session_sequence$completion_sequence" ]; then
-          printf '{"terminalSequence":"%s%s"}\\n' "$session_sequence" "$completion_sequence"
+        if [ -n "$session_sequence$cwd_sequence$completion_sequence" ]; then
+          printf '{"terminalSequence":"%s%s%s"}\\n' "$session_sequence" "$cwd_sequence" "$completion_sequence"
         fi
         ;;
       session_ended)
@@ -320,10 +375,10 @@ enum ClaudeIntegration {
         printf '{"terminalSequence":"\\\\u001b]777;notify;MDTerm Claude;%s\\\\u0007"}\\n' "$1"
         ;;
       turn_started)
-        printf '{"terminalSequence":"\\\\u001b]777;state;MDTerm Claude;turn_started\\\\u0007"}\\n'
+        printf '{"terminalSequence":"%s\\\\u001b]777;state;MDTerm Claude;turn_started\\\\u0007"}\\n' "$cwd_sequence"
         ;;
       turn_completed)
-        printf '{"terminalSequence":"\\\\u001b]777;state;MDTerm Claude;turn_completed\\\\u0007"}\\n'
+        printf '{"terminalSequence":"%s\\\\u001b]777;state;MDTerm Claude;turn_completed\\\\u0007"}\\n' "$cwd_sequence"
         ;;
       turn_failed)
         # StopFailure ignores hook output, so write the non-notifying state

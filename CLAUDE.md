@@ -113,7 +113,9 @@ sidebar session click follows the "Open terminals in" placement setting. With
 Current Pane it replaces the focused pane; it must not use the last-hovered
 pane because that hover becomes stale after the pointer enters the sidebar.
 With New Split it adds a hidden session as a split, or focuses it if it is already
-visible, retaining the normal six-pane fallback when the grid is full.
+visible, retaining the normal six-pane fallback when the grid is full; that
+fallback, like every creation fallback, replaces the focused pane, never the
+last-hovered one.
 Command-click always does the opposite of the setting. Sidebar
 creation actions also replace the focused pane; stale hover state must not
 override an explicit pane selection.
@@ -227,7 +229,11 @@ constraints learned the hard way:
   state; clicking opens it. `SessionPullRequestStore`
   (Store/SessionPullRequests.swift) runs `gh pr view` per directory when a
   session appears or changes directory, on selection (throttled), when an agent
-  turn ends, and every 3 minutes. Trunk branches (`main`/`master`/`develop` and
+  turn ends, and every 3 minutes. A Claude session is looked up in the
+  directory its lifecycle hooks report (hook input `cwd`, hex-encoded in a
+  private `OSC 777;cwd;MDTerm Claude;<hex>`), because a session that entered a
+  git worktree leaves its shell at the repository root; that runtime-only
+  override clears at the next foreground-command marker. Trunk branches (`main`/`master`/`develop` and
   `origin/HEAD`) never show one. Without `gh` or network it keeps the last badge
   instead of clearing it.
 
@@ -310,6 +316,11 @@ with `TERM_PROGRAM=MDTerm`, advertises true color, and defaults
 `xterm-256color` detection cannot know that. This lets Claude/Ink-style CLIs emit
 compact labels such as `#2761` with the URL embedded instead of printing a
 fallback `#2761 (https://…)`. Preserve an explicit `FORCE_HYPERLINK=0` opt-out.
+A Dock-launched app inherits no locale, so when `LC_ALL`, `LC_CTYPE`, and `LANG`
+are all unset it also sets `LANG` to the user's `<lang>_<region>.UTF-8` (or
+`en_US.UTF-8` when that locale is not installed). Without it `pbcopy`, which
+Claude Code uses for its own selection copy, stores UTF-8 as Mac Roman
+("Không" → "Kh√¥ng"). An inherited locale is never overridden.
 
 ### Agent attention notifications
 

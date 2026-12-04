@@ -1303,6 +1303,9 @@ private struct TerminalPane: View {
                                          session.id,
                                          sessionID: $0)
                                  },
+                                 onClaudeWorkingDirectory: {
+                                     workspace.reportClaudeWorkingDirectory(session.id, path: $0)
+                                 },
                                  onOMPSessionFile: {
                                      workspace.reportOMPSessionFile(session.id, path: $0)
                                  },

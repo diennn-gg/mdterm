@@ -164,7 +164,11 @@ final class SessionPullRequestStore: ObservableObject {
     /// Selecting rows in quick succession must not respawn gh for each click.
     private static let selectionInterval: TimeInterval = 30
 
+    /// The directory each session's PR is looked up in: the agent's own
+    /// working directory when it reported one, else the shell's.
     private var directories: [SessionRecord.ID: String] = [:]
+    private var shellDirectories: [SessionRecord.ID: String] = [:]
+    private var agentDirectories: [SessionRecord.ID: String] = [:]
     private var inFlight: Set<String> = []
     private var lastChecked: [String: Date] = [:]
     /// Last branch read per directory, so a finished shell command only costs
@@ -188,6 +192,10 @@ final class SessionPullRequestStore: ObservableObject {
         workspace.$sessions
             .sink { [weak self] sessions in self?.sessionsChanged(sessions) }
             .store(in: &cancellables)
+        workspace.$agentWorkingDirectories
+            .removeDuplicates()
+            .sink { [weak self] directories in self?.agentDirectoriesChanged(directories) }
+            .store(in: &cancellables)
         workspace.$selectedSessionID
             .compactMap { $0 }
             .sink { [weak self] id in self?.refresh([id], minimumAge: Self.selectionInterval) }
@@ -207,7 +215,22 @@ final class SessionPullRequestStore: ObservableObject {
     }
 
     func sessionsChanged(_ sessions: [SessionRecord]) {
-        let current = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0.workingDirectory) })
+        shellDirectories = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0.workingDirectory) })
+        updateDirectories()
+    }
+
+    /// A Claude session in a git worktree leaves its shell at the repository
+    /// root, so the shell directory alone would give every pane the root's PR.
+    func agentDirectoriesChanged(_ directories: [SessionRecord.ID: String]) {
+        agentDirectories = directories
+        updateDirectories()
+    }
+
+    private func updateDirectories() {
+        var current = shellDirectories
+        for (id, directory) in agentDirectories where current[id] != nil {
+            current[id] = directory
+        }
         let moved = current.filter { directories[$0.key] != $0.value }.map(\.key)
         directories = current
         for id in pullRequests.keys where current[id] == nil || moved.contains(id) {

@@ -332,6 +332,69 @@ final class ClaudeIntegrationTests: XCTestCase {
             "\u{001B}]777;state;MDTerm Claude;turn_completed\u{0007}")
     }
 
+    // MARK: agent working directory
+
+    private func hex(_ text: String) -> String {
+        text.utf8.map { String(format: "%02x", $0) }.joined()
+    }
+
+    func testParsesClaudeWorkingDirectoryOnlyWhileClaudeOwnsForeground() {
+        let path = "/Users/me/Dự án/repo;wt"
+        let text = "cwd;MDTerm Claude;\(hex(path))"
+        XCTAssertEqual(
+            ClaudeIntegration.workingDirectory(from: payload(text), foregroundCommand: "claude"),
+            path)
+        XCTAssertNil(
+            ClaudeIntegration.workingDirectory(from: payload(text), foregroundCommand: "zsh"))
+        XCTAssertNil(
+            ClaudeIntegration.workingDirectory(from: payload(text), foregroundCommand: nil))
+    }
+
+    func testRejectsSpoofedAndMalformedClaudeWorkingDirectoryPayloads() {
+        for text in [
+            "cwd;Other App;\(hex("/repo"))",
+            "cwd;MDTerm Claude;",
+            "cwd;MDTerm Claude;\(hex("relative/path"))",
+            "cwd;MDTerm Claude;\(hex("/repo\n/evil"))",
+            "cwd;MDTerm Claude;2f7",
+            "cwd;MDTerm Claude;zz",
+            "cwd;MDTerm Claude;/repo",
+        ] {
+            XCTAssertNil(
+                ClaudeIntegration.workingDirectory(from: payload(text), foregroundCommand: "claude"),
+                text)
+        }
+    }
+
+    func testLifecycleHooksReportClaudeWorkingDirectoryBeforeTheirState() throws {
+        let path = "/Users/me/repo-wt \"quoted\""
+        let json = String(
+            data: try JSONSerialization.data(withJSONObject: ["cwd": path]),
+            encoding: .utf8)!
+        let cwd = "\u{001B}]777;cwd;MDTerm Claude;\(hex(path))\u{0007}"
+        for (argument, state) in [
+            ("turn_started", "\u{001B}]777;state;MDTerm Claude;turn_started\u{0007}"),
+            ("turn_completed", "\u{001B}]777;state;MDTerm Claude;turn_completed\u{0007}"),
+        ] {
+            let data = try runHook(argument: argument, input: json)
+            let object = try XCTUnwrap(
+                JSONSerialization.jsonObject(with: data) as? [String: String])
+            XCTAssertEqual(object["terminalSequence"], cwd + state, argument)
+        }
+
+        let id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        let start = try runHook(
+            argument: "session_started",
+            input: "{\"session_id\":\"\(id)\",\"source\":\"startup\",\"cwd\":\"/w\"}")
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: start) as? [String: String])
+        XCTAssertEqual(
+            object["terminalSequence"],
+            "\u{001B}]777;session;MDTerm Claude;\(id)\u{0007}" +
+                "\u{001B}]777;cwd;MDTerm Claude;\(hex("/w"))\u{0007}" +
+                "\u{001B}]777;state;MDTerm Claude;turn_completed\u{0007}")
+    }
+
     private func runHook(argument: String, input: String) throws -> Data {
         XCTAssertTrue(ClaudeIntegration.writeFiles())
         let hook = ClaudeIntegration.pluginDirectory

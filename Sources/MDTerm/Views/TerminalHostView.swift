@@ -48,6 +48,8 @@ struct TerminalHostView: NSViewRepresentable {
     var onRestorationLaunched: () -> Void = {}
     /// Reports the authoritative UUID emitted by Claude's SessionStart hook.
     var onClaudeSessionIdentity: (UUID) -> Void = { _ in }
+    /// The directory Claude reports working in through its lifecycle hooks.
+    var onClaudeWorkingDirectory: (String) -> Void = { _ in }
     /// Reports the session file OMP is writing whenever its run state changes.
     var onOMPSessionFile: (String) -> Void = { _ in }
     /// Selects the owning pane when the user clicks its AppKit-backed terminal
@@ -104,6 +106,7 @@ struct TerminalHostView: NSViewRepresentable {
         context.coordinator.onAgentWorkInterrupted = onAgentWorkInterrupted
         context.coordinator.onRestorationLaunched = onRestorationLaunched
         context.coordinator.onClaudeSessionIdentity = onClaudeSessionIdentity
+        context.coordinator.onClaudeWorkingDirectory = onClaudeWorkingDirectory
         context.coordinator.onOMPSessionFile = onOMPSessionFile
         context.coordinator.onSelect = onSelect
         context.coordinator.onProcessTeardown = onProcessTeardown
@@ -217,6 +220,13 @@ struct TerminalHostView: NSViewRepresentable {
                 DispatchQueue.main.async {
                     context.coordinator.onClaudeSessionIdentity(sessionID)
                 }
+            } else if let directory = ClaudeIntegration.workingDirectory(
+                from: payload,
+                foregroundCommand: context.coordinator.foregroundCommand
+            ) {
+                DispatchQueue.main.async {
+                    context.coordinator.onClaudeWorkingDirectory(directory)
+                }
             } else if let kind = ClaudeIntegration.parse(payload) {
                 DispatchQueue.main.async {
                     context.coordinator.isClaudeResponseExpected = kind.expectsUserResponse
@@ -313,6 +323,7 @@ struct TerminalHostView: NSViewRepresentable {
         context.coordinator.onAgentWorkInterrupted = onAgentWorkInterrupted
         context.coordinator.onRestorationLaunched = onRestorationLaunched
         context.coordinator.onClaudeSessionIdentity = onClaudeSessionIdentity
+        context.coordinator.onClaudeWorkingDirectory = onClaudeWorkingDirectory
         context.coordinator.onOMPSessionFile = onOMPSessionFile
         context.coordinator.onSelect = onSelect
         context.coordinator.onProcessTeardown = onProcessTeardown
@@ -405,6 +416,8 @@ struct TerminalHostView: NSViewRepresentable {
         var onAgentWorkInterrupted: () -> Void = {}
         var onRestorationLaunched: () -> Void = {}
         var onClaudeSessionIdentity: (UUID) -> Void = { _ in }
+        /// The directory Claude reports working in through its lifecycle hooks.
+        var onClaudeWorkingDirectory: (String) -> Void = { _ in }
         var onOMPSessionFile: (String) -> Void = { _ in }
         var onSelect: () -> Void = {}
         var onProcessTeardown: () -> Void = {}

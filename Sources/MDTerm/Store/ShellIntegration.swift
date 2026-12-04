@@ -59,10 +59,26 @@ enum ShellIntegration {
     /// Preserve an explicit `FORCE_HYPERLINK=0` so users can opt out.
     static func terminalBaseEnvironment(
         inherited: [String: String],
-        appVersion: String?
+        appVersion: String?,
+        preferredLocale: String = Locale.current.identifier,
+        isLocaleInstalled: (String) -> Bool = {
+            FileManager.default.fileExists(atPath: "/usr/share/locale/\($0)")
+        }
     ) -> [String: String] {
         var environment = inherited
         let version = appVersion.flatMap { $0.isEmpty ? nil : $0 } ?? "0.0.0"
+
+        // An app launched from the Dock or Finder inherits no locale, leaving
+        // every pane in the C locale. Tools then misread UTF-8: `pbcopy`, which
+        // Claude Code uses for its own selection copy, stores "Không" as
+        // "Kh√¥ng" (UTF-8 bytes read as Mac Roman). Like Terminal.app, set a
+        // UTF-8 LANG unless the user already chose a locale.
+        let localeKeys = ["LC_ALL", "LC_CTYPE", "LANG"]
+        if localeKeys.allSatisfy({ (environment[$0] ?? "").isEmpty }) {
+            let base = preferredLocale.split(separator: "@").first.map(String.init) ?? ""
+            let candidate = "\(base).UTF-8"
+            environment["LANG"] = isLocaleInstalled(candidate) ? candidate : "en_US.UTF-8"
+        }
 
         environment["TERM"] = "xterm-256color"
         environment["COLORTERM"] = "truecolor"

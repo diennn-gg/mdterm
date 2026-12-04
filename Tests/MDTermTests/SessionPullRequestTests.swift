@@ -115,6 +115,35 @@ final class SessionPullRequestTests: XCTestCase {
     }
 
     @MainActor
+    func testAgentWorkingDirectoryOverridesShellDirectoryPerSession() async throws {
+        let url = URL(string: "https://github.com/o/r/pull/1")!
+        let rootPR = SessionPullRequest(number: 1, state: .open, url: url)
+        let worktreePR = SessionPullRequest(number: 2, state: .open, url: url)
+        let outcomes: [String: PullRequestLookup.Outcome] = [
+            "/repo": .found(rootPR),
+            "/repo-wt": .found(worktreePR),
+        ]
+        let store = SessionPullRequestStore { outcomes[$0] ?? .none }
+        let first = SessionRecord.shell(workingDirectory: "/repo")
+        let second = SessionRecord.shell(workingDirectory: "/repo")
+
+        store.sessionsChanged([first, second])
+        try await waitUntil {
+            store.pullRequests[first.id] == rootPR && store.pullRequests[second.id] == rootPR
+        }
+
+        // Claude in the second pane works in a worktree although its shell
+        // stayed at the repository root.
+        store.agentDirectoriesChanged([second.id: "/repo-wt"])
+        try await waitUntil { store.pullRequests[second.id] == worktreePR }
+        XCTAssertEqual(store.pullRequests[first.id], rootPR)
+
+        // Claude exits: the pane falls back to its shell directory.
+        store.agentDirectoriesChanged([:])
+        try await waitUntil { store.pullRequests[second.id] == rootPR }
+    }
+
+    @MainActor
     private func waitUntil(_ condition: () -> Bool) async throws {
         for _ in 0..<100 where !condition() {
             try await Task.sleep(nanoseconds: 10_000_000)

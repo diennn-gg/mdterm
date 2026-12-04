@@ -61,6 +61,30 @@ final class ShellIntegrationTests: XCTestCase {
         XCTAssertNil(environment["CLAUDE_CODE_SESSION_ID"])
     }
 
+    // A Dock-launched app inherits no locale. Without one, `pbcopy` (used by
+    // Claude Code's own selection copy) reads UTF-8 as Mac Roman, so "Không"
+    // reaches the clipboard as "Kh√¥ng".
+    func testTerminalBaseEnvironmentSetsUTF8LocaleWhenNoneIsInherited() {
+        let installed: Set<String> = ["en_US.UTF-8", "fr_FR.UTF-8"]
+        func environment(_ inherited: [String: String], preferred: String) -> [String: String] {
+            ShellIntegration.terminalBaseEnvironment(
+                inherited: inherited,
+                appVersion: nil,
+                preferredLocale: preferred,
+                isLocaleInstalled: installed.contains)
+        }
+
+        XCTAssertEqual(environment([:], preferred: "fr_FR")["LANG"], "fr_FR.UTF-8")
+        XCTAssertEqual(environment([:], preferred: "vi_VN")["LANG"], "en_US.UTF-8",
+                       "An uninstalled locale falls back to en_US.UTF-8")
+        XCTAssertEqual(environment(["LANG": ""], preferred: "vi_VN")["LANG"], "en_US.UTF-8")
+
+        // An explicit user choice is never overridden.
+        XCTAssertEqual(environment(["LANG": "de_DE.UTF-8"], preferred: "fr_FR")["LANG"], "de_DE.UTF-8")
+        XCTAssertNil(environment(["LC_ALL": "C"], preferred: "fr_FR")["LANG"])
+        XCTAssertNil(environment(["LC_CTYPE": "UTF-8"], preferred: "fr_FR")["LANG"])
+    }
+
     func testTerminalBaseEnvironmentPreservesHyperlinkOptOut() {
         let environment = ShellIntegration.terminalBaseEnvironment(
             inherited: ["FORCE_HYPERLINK": "0"],
